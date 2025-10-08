@@ -30,6 +30,96 @@
       <button id="add-player">Dodaj gracza</button>
     </section>
 
+    <div id="lobby-setup">
+      <h2>Dołącz lub utwórz lobby</h2>
+      <input id="playerName" placeholder="Twoje imię">
+      <button onclick="createLobby()">Utwórz lobby</button>
+      <input id="joinCode" placeholder="Kod lobby">
+      <button onclick="joinLobby()">Dołącz</button>
+    </div>
+
+    <script>
+      let playerName = "";
+let roomCode = "";
+let isHost = false;
+
+function randomCode() {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+function createLobby() {
+  playerName = document.getElementById('playerName').value;
+  roomCode = randomCode();
+  isHost = true;
+
+  firebase.database().ref('rooms/' + roomCode).set({
+    host: playerName,
+    started: false,
+    players: { [playerName]: { role: "player" } }
+  });
+
+  enterLobby();
+}
+
+function joinLobby() {
+  playerName = document.getElementById('playerName').value;
+  roomCode = document.getElementById('joinCode').value.toUpperCase();
+  firebase.database().ref(`rooms/${roomCode}/players/${playerName}`).set({ role: "player" });
+  enterLobby();
+}
+    </script>
+
+    <div id="lobby" style="display:none;">
+  <h2>Lobby: <span id="roomCode"></span></h2>
+  <div id="playerList"></div>
+  <div id="hostOptions" style="display:none;">
+    <select id="categorySelect">
+      <option>Jedzenie</option>
+      <option>Filmy</option>
+      <option>Zwierzęta</option>
+    </select>
+    <button onclick="startGame()">Start</button>
+  </div>
+</div>
+
+<script>
+  function enterLobby() {
+  document.getElementById('lobby-setup').style.display = "none";
+  document.getElementById('lobby').style.display = "block";
+  document.getElementById('roomCode').innerText = roomCode;
+
+  const playerRef = firebase.database().ref('rooms/' + roomCode + '/players');
+  playerRef.on('value', snapshot => {
+    const players = snapshot.val() || {};
+    const list = Object.keys(players).map(p => `<div>${p}</div>`).join("");
+    document.getElementById('playerList').innerHTML = list;
+  });
+
+  if (isHost) document.getElementById('hostOptions').style.display = "block";
+}
+
+</script>
+
+<script>
+  firebase.database().ref('rooms/' + roomCode + '/started').on('value', snapshot => {
+  if (snapshot.val()) showRole();
+});
+
+function showRole() {
+  firebase.database().ref(`rooms/${roomCode}/players/${playerName}/role`).once('value', snap => {
+    const role = snap.val();
+    if (role === "impostor") {
+      alert("Jesteś IMPOSTOREM!");
+    } else {
+      firebase.database().ref('rooms/' + roomCode + '/word').once('value', wordSnap => {
+        alert("Hasło: " + wordSnap.val());
+      });
+    }
+  });
+}
+
+</script>
+
     <section>
       <h2>Wybierz kategorię</h2>
       <div id="categories"></div>
@@ -345,5 +435,51 @@
     });
   });
 </script>
+
+<script>
+
+// gdy host kliknie start w lobby
+function startGame() {
+  const category = document.getElementById('categorySelect').value;
+  const words = categoriesData.find(c => c.name === category).words;
+  const word = words[Math.floor(Math.random() * words.length)];
+
+  firebase.database().ref('rooms/' + roomCode).once('value', snapshot => {
+    const playersList = Object.keys(snapshot.val().players);
+    const impostor = playersList[Math.floor(Math.random() * playersList.length)];
+
+    const gameData = {
+      players: playersList,
+      impostor,
+      category,
+      word,
+    };
+
+    // 🔸 zapisujemy dane gry do bazy
+    firebase.database().ref('rooms/' + roomCode + '/gameData').set(gameData);
+    firebase.database().ref('rooms/' + roomCode + '/started').set(true);
+  });
+}
+
+// 🔸 każdy klient nasłuchuje, czy gra została uruchomiona
+firebase.database().ref('rooms').on('child_changed', snapshot => {
+  const data = snapshot.val();
+  if (data.started && data.gameData && snapshot.key === roomCode) {
+    // odpalamy Twoją lokalną grę z tymi danymi
+    const g = data.gameData;
+    gameData = {
+      players: g.players,
+      impostorIndex: g.players.indexOf(g.impostor),
+      categoryName: g.category,
+      word: g.word
+    };
+    setupArea.style.display = 'none';
+    gameArea.style.display = 'block';
+    currentPlayerIndex = 0;
+    showNextPlayerPrompt();
+  }
+});
+</script>
+
 </body>
 </html>
