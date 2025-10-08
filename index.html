@@ -1,485 +1,192 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Impostor - Gra</title>
-    <link rel="stylesheet" href="styles.css">
-    <link rel="manifest" href="manifest.json" />
-    <link rel="icon" href="icon-192.png" />
-    <meta name="theme-color" content="#4caf50" />
-</head>
-<body>
-    <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('./service-worker.js')
-            .then(() => console.log('Service Worker zarejestrowany'))
-            .catch(error => console.log('Błąd SW:', error));
-        }
-    </script>
-  <h1>Impostor - Gra</h1>
-
-  <div id="setup-area">
-    <section>
-      <h2>Wprowadź imiona graczy</h2>
-      <div id="players-list">
-        <input type="text" placeholder="Imię gracza 1" class="player-name" />
-        <input type="text" placeholder="Imię gracza 2" class="player-name" />
-        <input type="text" placeholder="Imię gracza 3" class="player-name" />
-      </div>
-      <button id="add-player">Dodaj gracza</button>
-    </section>
-
-    <div id="lobby-setup">
-      <h2>Dołącz lub utwórz lobby</h2>
-      <input id="playerName" placeholder="Twoje imię">
-      <button onclick="createLobby()">Utwórz lobby</button>
-      <input id="joinCode" placeholder="Kod lobby">
-      <button onclick="joinLobby()">Dołącz</button>
-    </div>
-
-    <script>
-      let playerName = "";
-let roomCode = "";
-let isHost = false;
-
-function randomCode() {
-  return Math.random().toString(36).substring(2, 8).toUpperCase();
-}
-
-function createLobby() {
-  playerName = document.getElementById('playerName').value;
-  roomCode = randomCode();
-  isHost = true;
-
-  firebase.database().ref('rooms/' + roomCode).set({
-    host: playerName,
-    started: false,
-    players: { [playerName]: { role: "player" } }
-  });
-
-  enterLobby();
-}
-
-function joinLobby() {
-  playerName = document.getElementById('playerName').value;
-  roomCode = document.getElementById('joinCode').value.toUpperCase();
-  firebase.database().ref(`rooms/${roomCode}/players/${playerName}`).set({ role: "player" });
-  enterLobby();
-}
-    </script>
-
-    <div id="lobby" style="display:none;">
-  <h2>Lobby: <span id="roomCode"></span></h2>
-  <div id="playerList"></div>
-  <div id="hostOptions" style="display:none;">
-    <select id="categorySelect">
-      <option>Jedzenie</option>
-      <option>Filmy</option>
-      <option>Zwierzęta</option>
-    </select>
-    <button onclick="startGame()">Start</button>
-  </div>
-</div>
-
-<script>
-  function enterLobby() {
-  document.getElementById('lobby-setup').style.display = "none";
-  document.getElementById('lobby').style.display = "block";
-  document.getElementById('roomCode').innerText = roomCode;
-
-  const playerRef = firebase.database().ref('rooms/' + roomCode + '/players');
-  playerRef.on('value', snapshot => {
-    const players = snapshot.val() || {};
-    const list = Object.keys(players).map(p => `<div>${p}</div>`).join("");
-    document.getElementById('playerList').innerHTML = list;
-  });
-
-  if (isHost) document.getElementById('hostOptions').style.display = "block";
-}
-
-</script>
-
-<script>
-  firebase.database().ref('rooms/' + roomCode + '/started').on('value', snapshot => {
-  if (snapshot.val()) showRole();
-});
-
-function showRole() {
-  firebase.database().ref(`rooms/${roomCode}/players/${playerName}/role`).once('value', snap => {
-    const role = snap.val();
-    if (role === "impostor") {
-      alert("Jesteś IMPOSTOREM!");
-    } else {
-      firebase.database().ref('rooms/' + roomCode + '/word').once('value', wordSnap => {
-        alert("Hasło: " + wordSnap.val());
-      });
-    }
-  });
-}
-
-</script>
-
-    <section>
-      <h2>Wybierz kategorię</h2>
-      <div id="categories"></div>
-    </section>
-
-    <button id="start-game">Start gry</button>
-  </div>
-
-  <div id="game-area" style="display:none;"></div>
-
-  <script>
-    const categoriesData = [
-    {
-    "name": "Zwierzęta",
-    "words": ["lew", "słoń", "pingwin", "kot", "pies"]
-},
-{
-    "name": "Miasta",
-    "words": ["Warszawa", "Kraków", "Gdańsk", "Wrocław"]
-},
-  {
-  "name": "Gry komputerowe",
-  "words": [
-    "Minecraft", "Fortnite", "Counter-Strike", "League of Legends", "Valorant", "The Sims", "Among Us", "GTA V", "Call of Duty", 
-    "Roblox", "FIFA", "Overwatch", "PUBG", "Tetris", "Cyberpunk",  "Red Dead Redemption"
-    ]
-},
-  {
-    "name": "Zwierzęta",
-    "words": [
-      "lew", "słoń", "żyrafa", "tygrys", "pingwin", "foka", "wilk", "lis", "koń", "lama",
-      "papuga", "nietoperz", "krokodyl", "delfin", "rekin", "żółw", "zebra", "małpa", "jeż", "kret"
-    ]
-  },
-  {
-    "name": "Jedzenie",
-    "words": [
-      "pizza", "hamburger", "makaron", "sushi", "zupa", "pierogi", "lody", "sałatka", "kanapka", "ciasto",
-      "kotlet", "gofry", "naleśniki", "tost", "jajecznica", "chleb", "sernik", "rosół", "kebab", "frytki"
-    ]
-  },
-  {
-    "name": "Filmy",
-    "words": [
-      "Matrix", "Titanic", "Avatar", "Gladiator", "Shrek", "Joker", "Harry Potter", "Toy Story", "Gwiezdne Wojny",
-      "Władca Pierścieni", "Batman", "Król Lew", "Rocky", "Forrest Gump", "Deadpool", "Minionki"
-    ]
-  },
-  {
-    "name": "Zawody",
-    "words": [
-      "lekarz", "nauczyciel", "policjant", "strażak", "programista", "kucharz", "prawnik", "architekt", "mechanik", "muzyk",
-      "aktor", "fotograf", "weterynarz", "dziennikarz", "pilot", "żołnierz", "kierowca", "tłumacz", "hydraulik", "ogrodnik"
-    ]
-  },
-  {
-    "name": "Sporty",
-    "words": [
-      "piłka nożna", "koszykówka", "siatkówka", "tenis", "boks", "pływanie", "bieganie", "jazda na rowerze", "narciarstwo", "golf",
-      "hokej", "wspinaczka", "karate", "snowboard", "wioślarstwo", "skoki narciarskie", "rugby", "formuła 1"
-    ]
-  },
-  {
-    "name": "Państwa",
-    "words": [
-      "Polska", "Niemcy", "Francja", "Hiszpania", "Włochy", "Chiny", "Japonia", "Brazylia", "USA", "Kanada",
-      "Rosja", "Australia", "Indie", "Norwegia", "Szwecja", "Ukraina", "Argentyna", "Egipt", "Meksyk", "Kuba"
-    ]
-  },
-  {
-    "name": "Rzeczy codzienne",
-    "words": [
-      "telefon", "klucz", "komputer", "długopis", "kawa", "łóżko", "zegarek", "kubek", "portfel", "krem",
-      "szczoteczka", "kurtka", "buty", "okulary", "notes", "laptop", "lampa", "plecak", "woda", "lusterko"
-    ]
-  },
-  {
-    "name": "Postacie fikcyjne",
-    "words": [
-      "Batman", "Superman", "Shrek", "Spider-Man", "Iron Man", "Joker", "Harry Potter", "Gandalf", "Elsa", "Homer Simpson",
-      "Yoda", "Darth Vader", "Hobbit", "Kubuś Puchatek", "Myszka Miki", "SpongeBob", "Mario", "Luigi", "Thanos", "Olaf"
-    ]
-  },
-  {
-    "name": "Części ciała",
-    "words": [
-      "głowa", "ręka", "noga", "oko", "ucho", "nos", "usta", "kolano", "łokieć", "dłoń",
-      "palec", "włos", "bark", "plecy", "pięta", "serce", "żebra", "szyja", "brzuch", "język"
-    ]
-  },
-  {
-    "name": "Pojazdy",
-    "words": [
-      "samochód", "rower", "motocykl", "pociąg", "samolot", "autobus", "hulajnoga", "ciężarówka", "traktor", "tramwaj",
-      "łódź", "skuter", "karetka", "radiowóz", "wozy strażackie", "segway", "statek", "czołg", "metro", "helikopter"
-    ]
-  },
-  {
-    "name": "Rośliny",
-    "words": [
-      "drzewo", "trawa", "kwiat", "róża", "tulipan", "słonecznik", "kaktus", "paproć", "buk", "dąb",
-      "brzoza", "sosna", "fiołek", "lilia", "lawenda", "bluszcz", "storczyk", "hiacynt", "malina", "borówka"
-    ]
-  },
-  {
-    "name": "Zabawki",
-    "words": [
-      "klocki", "lalka", "piłka", "misiek", "autko", "puzzle", "jojo", "karty", "gry planszowe", "hula-hop",
-      "skakanka", "plastelina", "kostka Rubika", "figurki", "tamagotchi", "pistolet na wodę", "klocki Lego", "konik", "ciastolina", "magnesy"
-    ]
-  },
-  {
-    "name": "Instrumenty",
-    "words": [
-      "gitara", "fortepian", "skrzypce", "perkusja", "flet", "trąbka", "saksofon", "harmonijka", "banjo", "akordeon",
-      "bęben", "obój", "kontrabas", "klarnet", "tamburyn", "dzwonki", "koto", "harfa", "marakasy", "lira"
-    ]
-  },
-  {
-    "name": "Święta",
-    "words": [
-      "Boże Narodzenie", "Wielkanoc", "Sylwester", "Walentynki", "Dzień Matki", "Dzień Dziecka", "Halloween", "Nowy Rok", "Dzień Kobiet", "Andrzejki",
-      "Mikołajki", "Święto Zmarłych", "Trzech Króli", "Dzień Ojca", "Karnawał", "Wigilia", "Śmigus-Dyngus", "Dzień Nauczyciela", "Prima Aprilis", "Zakończenie Roku"
-    ]
-  },
-  {
-    "name": "Marki",
-    "words": [
-      "Nike", "Adidas", "Apple", "Samsung", "Toyota", "BMW", "Google", "McDonald's", "Coca-Cola", "Pepsi",
-      "IKEA", "Sony", "Microsoft", "Netflix", "Lego", "Puma", "Nestle", "Amazon", "Zara", "H&M"
-    ]
-  },
-  {
-    "name": "Zjawiska pogodowe",
-    "words": [
-      "deszcz", "śnieg", "wiatr", "burza", "słońce", "mróz", "grad", "mgła", "upał", "tęcza",
-      "zamieć", "wichura", "rosa", "chmury", "zachmurzenie", "ciepło", "zimno", "huragan", "piorun", "tornado"
-    ]
-  },
-  {
-    "name": "Meble",
-    "words": [
-      "stół", "krzesło", "kanapa", "fotel", "łóżko", "biurko", "regał", "szafa", "komoda", "pufa",
-      "toaletka", "witryna", "ławka", "taboret", "stolik nocny", "rama łóżka", "półka", "szafka RTV", "wieszak", "narożnik"
-    ]
-  }
-    ];
-
-    const playersListDiv = document.getElementById('players-list');
-    const categoriesDiv = document.getElementById('categories');
-    const startBtn = document.getElementById('start-game');
-    const addPlayerBtn = document.getElementById('add-player');
-    const setupArea = document.getElementById('setup-area');
-    const gameArea = document.getElementById('game-area');
-
-    // Generowanie przycisków kategorii
-    function createCategoryButtons() {
-      categoriesData.forEach((cat, index) => {
-        const btn = document.createElement('button');
-        btn.textContent = cat.name;
-        btn.dataset.index = index;
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('#categories button').forEach(b => b.classList.remove('selected'));
-          btn.classList.add('selected');
-        });
-        categoriesDiv.appendChild(btn);
-      });
-    }
-
-    // Dodanie pola na nowego gracza
-    addPlayerBtn.addEventListener('click', () => {
-      const count = playersListDiv.querySelectorAll('input').length;
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.placeholder = `Imię gracza ${count + 1}`;
-      input.className = 'player-name';
-      playersListDiv.appendChild(input);
-    });
-
-    // Zmienne gry
-    let gameData = null;
-    let currentPlayerIndex = 0;
-    let impostorIndex = -1;
-
-    // Start gry i przygotowanie danych
-    startBtn.addEventListener('click', () => {
-      const names = Array.from(document.querySelectorAll('.player-name'))
-        .map(i => i.value.trim())
-        .filter(n => n.length > 0);
-
-      if (names.length < 3) {
-        alert('Wprowadź co najmniej 3 imiona graczy.');
-        return;
-      }
-
-      const selectedBtn = document.querySelector('#categories button.selected');
-      if (!selectedBtn) {
-        alert('Wybierz kategorię.');
-        return;
-      }
-
-      const catIndex = parseInt(selectedBtn.dataset.index);
-      const category = categoriesData[catIndex];
-
-      impostorIndex = Math.floor(Math.random() * names.length);
-      const wordIndex = Math.floor(Math.random() * category.words.length);
-      const word = category.words[wordIndex];
-
-      gameData = {
-        players: names,
-        impostorIndex,
-        categoryName: category.name,
-        word
-      };
-
-      setupArea.style.display = 'none';
-      gameArea.style.display = 'block';
-      currentPlayerIndex = 0;
-
-      showNextPlayerPrompt();
-    });
-
-    // Pokazuje ekran z napisem "Podaj telefon graczowi X"
-    function showNextPlayerPrompt() {
-      const player = gameData.players[currentPlayerIndex];
-      gameArea.innerHTML = `
-        <p><strong>Podaj telefon graczowi <br>${player}</strong></p>
-        <button id="show-card">Pokaż kartę</button>
-      `;
-
-      document.getElementById('show-card').addEventListener('click', () => {
-        showPlayerCard(currentPlayerIndex);
-      });
-    }
-
-    // Pokazuje kartę gracza: Impostor widzi kategorię, inni kategorię i hasło
-    function showPlayerCard(index) {
-      const player = gameData.players[index];
-      const isImpostor = (index === gameData.impostorIndex);
-
-      gameArea.innerHTML = `
-        <p><strong>${player}</strong></p>
-        <p><em>Kategoria:</em> ${gameData.categoryName}</p>
-        ${isImpostor ? `<p style="font-weight:bold; color:red;">Jesteś Impostorem! Nie znasz hasła.</p>` 
-                      : `<p><em>Hasło:</em> <strong>${gameData.word}</strong></p>`}
-        <button id="next-btn">${index === gameData.players.length -1 ? 'Koniec' : 'Przekaż dalej'}</button>
-      `;
-
-      document.getElementById('next-btn').addEventListener('click', () => {
-        currentPlayerIndex++;
-        if (currentPlayerIndex < gameData.players.length) {
-          showNextPlayerPrompt();
-        } else {
-          showSummary();
-        }
-      });
-    }
-
-    // Pokazuje podsumowanie z listą graczy i kategorią
-    function showSummary() {
-      gameArea.innerHTML = `
-        <h2>Podsumowanie gry</h2>
-        <p><strong>Kategoria:</strong> ${gameData.categoryName}</p>
-        <p>Gracze:</p>
-        <ul>
-          ${gameData.players.map(p => `<li>${p}</li>`).join('')}
-        </ul>
-        <button id="restart-btn">Zagraj ponownie</button>
-      `;
-      document.getElementById('restart-btn').addEventListener('click', () => {
-        location.reload();
-      });
-    }
-
-    createCategoryButtons();
-  </script>
-
-  <!-- Firebase SDK -->
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Impostor - Gra</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon-192.png" />
+<meta name="theme-color" content="#4caf50" />
 <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js"></script>
+</head>
+<body>
+
+<h1>Impostor - Gra</h1>
+
+<div id="setup-area">
+  <section>
+    <h2>Wprowadź imiona graczy</h2>
+    <div id="players-list">
+      <input type="text" placeholder="Imię gracza 1" class="player-name" />
+      <input type="text" placeholder="Imię gracza 2" class="player-name" />
+      <input type="text" placeholder="Imię gracza 3" class="player-name" />
+    </div>
+    <button id="add-player">Dodaj gracza</button>
+  </section>
+
+  <div id="lobby-setup">
+    <h2>Dołącz lub utwórz lobby</h2>
+    <input id="playerName" placeholder="Twoje imię">
+    <button id="createLobbyBtn">Utwórz lobby</button>
+    <input id="joinCode" placeholder="Kod lobby">
+    <button id="joinLobbyBtn">Dołącz</button>
+  </div>
+
+  <div id="lobby" style="display:none;">
+    <h2>Lobby: <span id="roomCode"></span></h2>
+    <div id="playerList"></div>
+    <div id="hostOptions" style="display:none;">
+      <select id="categorySelect">
+        <option>Jedzenie</option>
+        <option>Filmy</option>
+        <option>Zwierzęta</option>
+      </select>
+      <button id="startGameBtn">Start</button>
+    </div>
+  </div>
+
+  <section>
+    <h2>Wybierz kategorię</h2>
+    <div id="categories"></div>
+  </section>
+
+  <button id="start-game">Start gry</button>
+</div>
+
+<div id="game-area" style="display:none;"></div>
 
 <script>
-  // 🔹 KONFIGURACJA Z TWOJEGO PROJEKTU FIREBASE
+  // ---------------- Firebase config ----------------
   const firebaseConfig = {
-  apiKey: "AIzaSyDDf0v5JGfNi2XN3cGHNjyP4DhUXhMYoJY",
-  authDomain: "impostor-game-e6f47.firebaseapp.com",
-  databaseURL: "https://impostor-game-e6f47-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "impostor-game-e6f47",
-  storageBucket: "impostor-game-e6f47.firebasestorage.app",
-  messagingSenderId: "265702215491",
-  appId: "1:265702215491:web:a691458b5ae3d964ffa9f6",
-  measurementId: "G-XFSC4FLQYD"
+    apiKey: "AIzaSyDDf0v5JGfNi2XN3cGHNjyP4DhUXhMYoJY",
+    authDomain: "impostor-game-e6f47.firebaseapp.com",
+    databaseURL: "https://impostor-game-e6f47-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "impostor-game-e6f47",
+    storageBucket: "impostor-game-e6f47.firebasestorage.app",
+    messagingSenderId: "265702215491",
+    appId: "1:265702215491:web:a691458b5ae3d964ffa9f6",
+    measurementId: "G-XFSC4FLQYD"
   };
-
-  // 🔹 Inicjalizacja Firebase
   const app = firebase.initializeApp(firebaseConfig);
   const db = firebase.database();
 
-  const players = ['michal', 'marcel', 'kacper', 'tomek'];
+  // ---------------- zmienne globalne ----------------
+  let roomCode = "";
+  let isHost = false;
+  let playerName = "";
+  let gameData = null;
+  let currentPlayerIndex = 0;
+  let impostorIndex = -1;
 
-  // 🔹 Aktualizacja w bazie danych
-  function increaseScore(name) {
-    const ref = db.ref('scores/' + name);
-    ref.transaction(current => (current || 0) + 1);
+  const setupArea = document.getElementById('setup-area');
+  const gameArea = document.getElementById('game-area');
+  const playersListDiv = document.getElementById('players-list');
+  const categoriesDiv = document.getElementById('categories');
+
+  // ---------------- Funkcje lobby ----------------
+  function randomCode() {
+    return Math.random().toString(36).substring(2, 8).toUpperCase();
   }
 
-  // 🔹 Nasłuchiwanie zmian w czasie rzeczywistym
-  players.forEach(name => {
-    const ref = db.ref('scores/' + name);
-    ref.on('value', snapshot => {
-      const val = snapshot.val() || 0;
-      document.getElementById('score-' + name).value = val;
+  function enterLobby() {
+    document.getElementById('setup-area').style.display = 'none';
+    document.getElementById('lobby').style.display = 'block';
+    document.getElementById('roomCode').innerText = roomCode;
+
+    const playerRef = firebase.database().ref('rooms/' + roomCode + '/players');
+    playerRef.on('value', snapshot => {
+      const players = snapshot.val() || {};
+      document.getElementById('playerList').innerHTML = Object.keys(players).map(p => `<div>${p}</div>`).join("");
+    });
+
+    if (isHost) document.getElementById('hostOptions').style.display = 'block';
+
+    firebase.database().ref('rooms/' + roomCode + '/gameData').on('value', snapshot => {
+      const g = snapshot.val();
+      if (g) {
+        gameData = {
+          players: g.players,
+          impostorIndex: g.players.indexOf(g.impostor),
+          categoryName: g.category,
+          word: g.word
+        };
+        setupArea.style.display = 'none';
+        gameArea.style.display = 'block';
+        currentPlayerIndex = 0;
+        showNextPlayerPrompt();
+      }
+    });
+  }
+
+  document.getElementById('createLobbyBtn').addEventListener('click', () => {
+    playerName = document.getElementById('playerName').value.trim();
+    if (!playerName) { alert("Wpisz imię!"); return; }
+    roomCode = randomCode();
+    isHost = true;
+
+    firebase.database().ref('rooms/' + roomCode).set({
+      host: playerName,
+      started: false,
+      players: { [playerName]: { role: "player" } }
+    });
+
+    enterLobby();
+  });
+
+  document.getElementById('joinLobbyBtn').addEventListener('click', () => {
+    playerName = document.getElementById('playerName').value.trim();
+    roomCode = document.getElementById('joinCode').value.trim().toUpperCase();
+    if (!playerName || !roomCode) { alert("Wpisz imię i kod!"); return; }
+
+    firebase.database().ref(`rooms/${roomCode}/players/${playerName}`).set({ role: "player" });
+    enterLobby();
+  });
+
+  document.getElementById('startGameBtn').addEventListener('click', () => {
+    if (!isHost) return;
+
+    const category = document.getElementById('categorySelect').value;
+    const words = categoriesData.find(c => c.name === category).words;
+    const word = words[Math.floor(Math.random() * words.length)];
+
+    firebase.database().ref('rooms/' + roomCode).once('value', snapshot => {
+      const playersList = Object.keys(snapshot.val().players);
+      const impostor = playersList[Math.floor(Math.random() * playersList.length)];
+      const gameData = { players: playersList, impostor, category, word };
+
+      firebase.database().ref('rooms/' + roomCode + '/gameData').set(gameData);
+      firebase.database().ref('rooms/' + roomCode + '/started').set(true);
     });
   });
-</script>
 
-<script>
+  // ---------------- Kategorie ----------------
+  const categoriesData = [
+    { "name": "Zwierzęta", "words": ["lew", "słoń", "pingwin", "kot", "pies"] },
+    { "name": "Miasta", "words": ["Warszawa", "Kraków", "Gdańsk", "Wrocław"] },
+    { "name": "Gry komputerowe", "words": ["Minecraft","Fortnite","Counter-Strike","League of Legends","Valorant","The Sims","Among Us","GTA V","Call of Duty","Roblox","FIFA","Overwatch","PUBG","Tetris","Cyberpunk","Red Dead Redemption"] },
+    { "name": "Zwierzęta", "words": ["lew","słoń","żyrafa","tygrys","pingwin","foka","wilk","lis","koń","lama","papuga","nietoperz","krokodyl","delfin","rekin","żółw","zebra","małpa","jeż","kret"] },
+    { "name": "Jedzenie", "words": ["pizza","hamburger","makaron","sushi","zupa","pierogi","lody","sałatka","kanapka","ciasto","kotlet","gofry","naleśniki","tost","jajecznica","chleb","sernik","rosół","kebab","frytki"] },
+    { "name": "Filmy", "words": ["Matrix","Titanic","Avatar","Gladiator","Shrek","Joker","Harry Potter","Toy Story","Gwiezdne Wojny","Władca Pierścieni","Batman","Król Lew","Rocky","Forrest Gump","Deadpool","Minionki"] }
+  ];
 
-// gdy host kliknie start w lobby
-function startGame() {
-  const category = document.getElementById('categorySelect').value;
-  const words = categoriesData.find(c => c.name === category).words;
-  const word = words[Math.floor(Math.random() * words.length)];
-
-  firebase.database().ref('rooms/' + roomCode).once('value', snapshot => {
-    const playersList = Object.keys(snapshot.val().players);
-    const impostor = playersList[Math.floor(Math.random() * playersList.length)];
-
-    const gameData = {
-      players: playersList,
-      impostor,
-      category,
-      word,
-    };
-
-    // 🔸 zapisujemy dane gry do bazy
-    firebase.database().ref('rooms/' + roomCode + '/gameData').set(gameData);
-    firebase.database().ref('rooms/' + roomCode + '/started').set(true);
-  });
-}
-
-// 🔸 każdy klient nasłuchuje, czy gra została uruchomiona
-firebase.database().ref('rooms').on('child_changed', snapshot => {
-  const data = snapshot.val();
-  if (data.started && data.gameData && snapshot.key === roomCode) {
-    // odpalamy Twoją lokalną grę z tymi danymi
-    const g = data.gameData;
-    gameData = {
-      players: g.players,
-      impostorIndex: g.players.indexOf(g.impostor),
-      categoryName: g.category,
-      word: g.word
-    };
-    setupArea.style.display = 'none';
-    gameArea.style.display = 'block';
-    currentPlayerIndex = 0;
-    showNextPlayerPrompt();
+  function createCategoryButtons() {
+    categoriesData.forEach((cat, index) => {
+      const btn = document.createElement('button');
+      btn.textContent = cat.name;
+      btn.dataset.index = index;
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#categories button').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+      });
+      categoriesDiv.appendChild(btn);
+    });
   }
-});
-</script>
 
-</body>
-</html>
+  createCategoryButtons();
+
+  // ---------------- Gra lokalna ----------------
+  const startBtn = document.getElementById('start-game');
+  const addPlayerBtn = document.getElementById('add-player');
+
