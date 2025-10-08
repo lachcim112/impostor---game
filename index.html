@@ -10,6 +10,99 @@
     <meta name="theme-color" content="#4caf50" />
 </head>
 <body>
+  <script>
+let roomCode = "";
+let isHost = false;
+let playerName = "";
+
+// 🔹 Tworzenie pokoju
+function randomCode() {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+function createLobby() {
+  playerName = document.getElementById('playerName').value.trim();
+  if (!playerName) { alert("Wpisz imię!"); return; }
+
+  roomCode = randomCode();
+  isHost = true;
+
+  firebase.database().ref('rooms/' + roomCode).set({
+    host: playerName,
+    started: false,
+    players: { [playerName]: { role: "player" } }
+  });
+
+  enterLobby();
+}
+
+function joinLobby() {
+  playerName = document.getElementById('playerName').value.trim();
+  roomCode = document.getElementById('joinCode').value.trim().toUpperCase();
+  if (!playerName || !roomCode) { alert("Wpisz imię i kod!"); return; }
+
+  firebase.database().ref(`rooms/${roomCode}/players/${playerName}`).set({ role: "player" });
+  enterLobby();
+}
+
+// 🔹 Wejście do lobby i nasłuchiwanie gry
+function enterLobby() {
+  document.getElementById('setup-area').style.display = 'none';
+  document.getElementById('lobby').style.display = 'block';
+  document.getElementById('roomCode').innerText = roomCode;
+
+  // Lista graczy
+  firebase.database().ref('rooms/' + roomCode + '/players').on('value', snapshot => {
+    const players = snapshot.val() || {};
+    document.getElementById('playerList').innerHTML = Object.keys(players).map(p => `<div>${p}</div>`).join("");
+  });
+
+  // Pokazanie opcji hosta
+  if (isHost) document.getElementById('hostOptions').style.display = 'block';
+
+  // Nasłuchiwanie startu gry
+  firebase.database().ref('rooms/' + roomCode + '/gameData').on('value', snapshot => {
+    const g = snapshot.val();
+    if (g) {
+      // 🔹 Ustawiamy dane gry w istniejących zmiennych
+      gameData = {
+        players: g.players,
+        impostorIndex: g.players.indexOf(g.impostor),
+        categoryName: g.category,
+        word: g.word
+      };
+      setupArea.style.display = 'none';
+      gameArea.style.display = 'block';
+      currentPlayerIndex = 0;
+      showNextPlayerPrompt();
+    }
+  });
+}
+
+// 🔹 Start gry przez hosta (Firebase)
+function startGame() {
+  const category = document.getElementById('categorySelect').value;
+  const words = categoriesData.find(c => c.name === category).words;
+  const word = words[Math.floor(Math.random() * words.length)];
+
+  firebase.database().ref('rooms/' + roomCode).once('value', snapshot => {
+    const playersList = Object.keys(snapshot.val().players);
+    const impostor = playersList[Math.floor(Math.random() * playersList.length)];
+
+    const gameData = {
+      players: playersList,
+      impostor,
+      category,
+      word,
+    };
+
+    // 🔹 zapisujemy dane gry do Firebase
+    firebase.database().ref('rooms/' + roomCode + '/gameData').set(gameData);
+    firebase.database().ref('rooms/' + roomCode + '/started').set(true);
+  });
+}
+</script>
+
     <script>
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.register('./service-worker.js')
@@ -38,36 +131,6 @@
       <button onclick="joinLobby()">Dołącz</button>
     </div>
 
-    <script>
-      let playerName = "";
-let roomCode = "";
-let isHost = false;
-
-function randomCode() {
-  return Math.random().toString(36).substring(2, 8).toUpperCase();
-}
-
-function createLobby() {
-  playerName = document.getElementById('playerName').value;
-  roomCode = randomCode();
-  isHost = true;
-
-  firebase.database().ref('rooms/' + roomCode).set({
-    host: playerName,
-    started: false,
-    players: { [playerName]: { role: "player" } }
-  });
-
-  enterLobby();
-}
-
-function joinLobby() {
-  playerName = document.getElementById('playerName').value;
-  roomCode = document.getElementById('joinCode').value.toUpperCase();
-  firebase.database().ref(`rooms/${roomCode}/players/${playerName}`).set({ role: "player" });
-  enterLobby();
-}
-    </script>
 
     <div id="lobby" style="display:none;">
   <h2>Lobby: <span id="roomCode"></span></h2>
